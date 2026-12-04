@@ -317,6 +317,8 @@ El pipeline de GitHub Actions (`.github/workflows/ci-cd.yml`) corre lint, build 
 - Health check: https://mealmap-graphql-api-gi2f.onrender.com/health
 - Repositorio: https://github.com/ndelgadoar/MealMapGraphQL
 
+**Usuario superadmin para revisar (rol `ADMIN`):** `admin@mealmap.com` / `Admin12345!`. Para probar el rol de usuario regular, crear una cuenta con la mutation `register`.
+
 > Es el plan gratuito de Render: si lleva un rato sin uso, la primera petición puede tardar cerca de un minuto en responder. Los datos iniciales (categorías, ingredientes, recetas y el usuario administrador) ya están cargados.
 
 ## Alcance, pendientes y dificultades
