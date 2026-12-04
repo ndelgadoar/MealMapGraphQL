@@ -311,7 +311,13 @@ node scripts/smoke.mjs http://localhost:3000/graphql
 
 El pipeline de GitHub Actions (`.github/workflows/ci-cd.yml`) corre lint, build y pruebas en cada push, y en `main` llama al deploy hook de Render. [`render.yaml`](render.yaml) define la base de datos y el servicio. Paso a paso en [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md). Tras el primer despliegue, ejecutar la mutation `seed` una vez con la `SEED_KEY` del servicio.
 
-URL desplegada: _pendiente de publicar_
+**API desplegada en Render:** https://mealmap-graphql-api-gi2f.onrender.com
+
+- GraphQL (Apollo Sandbox): https://mealmap-graphql-api-gi2f.onrender.com/graphql
+- Health check: https://mealmap-graphql-api-gi2f.onrender.com/health
+- Repositorio: https://github.com/ndelgadoar/MealMapGraphQL
+
+> Es el plan gratuito de Render: si lleva un rato sin uso, la primera petición puede tardar cerca de un minuto en responder. Los datos iniciales (categorías, ingredientes, recetas y el usuario administrador) ya están cargados.
 
 ## Alcance, pendientes y dificultades
 
