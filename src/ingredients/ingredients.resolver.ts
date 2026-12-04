@@ -18,7 +18,7 @@ export class IngredientsResolver {
 
   @Query(() => [IngredientResponse], { description: 'Ingredientes ordenados por nombre; search filtra por nombre' })
   ingredients(@Args() query: ListIngredientsQueryDto) {
-    return this.ingredientsService.findAll(query.search);
+    return this.ingredientsService.findAll(query.search, query);
   }
 
   @Query(() => IngredientResponse)

@@ -17,6 +17,7 @@ import {
 } from '../recipes/recipe-macros.js';
 import { CreateIngredientDto } from './dto/create-ingredient.dto.js';
 import { UpdateIngredientDto } from './dto/update-ingredient.dto.js';
+import { PaginationArgs, toPage } from '../common/dto/pagination.args.js';
 import { Ingredient } from './entities/ingredient.entity.js';
 
 // Campos que, si cambian, alteran los macros de las recetas que usan el ingrediente
@@ -39,10 +40,11 @@ export class IngredientsService {
     private readonly recipeIngredients: Repository<RecipeIngredient>,
   ) {}
 
-  findAll(search?: string): Promise<Ingredient[]> {
+  findAll(search?: string, page: PaginationArgs = {}): Promise<Ingredient[]> {
     return this.ingredients.find({
       where: search ? { name: ILike(`%${escapeLike(search)}%`) } : {},
       order: { name: 'ASC' },
+      ...toPage(page),
     });
   }
 

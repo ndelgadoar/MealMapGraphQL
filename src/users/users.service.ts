@@ -1,3 +1,4 @@
+import { PaginationArgs, toPage } from '../common/dto/pagination.args.js';
 import {
   BadRequestException,
   ConflictException,
@@ -72,9 +73,10 @@ export class UsersService {
     };
   }
 
-  async findAll(): Promise<UserResponseDto[]> {
+  async findAll(page: PaginationArgs = {}): Promise<UserResponseDto[]> {
     const users = await this.usersRepository.find({
       order: { createdAt: 'ASC', email: 'ASC' },
+      ...toPage(page),
     });
     return users.map(toUserResponse);
   }

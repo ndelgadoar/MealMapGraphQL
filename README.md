@@ -169,7 +169,7 @@ Acceso: **Público** = sin token · **Token** = cualquier usuario autenticado ·
 | Operación | Acceso | Descripción |
 |---|---|---|
 | `me` | Token | El usuario autenticado |
-| `users` | Token | Lista de usuarios (`id`, `email`, `role`, `twoFAEnabled`, `createdAt`; nunca la contraseña) |
+| `users(limit?, offset?)` | Token | Lista de usuarios (`id`, `email`, `role`, `twoFAEnabled`, `createdAt`; nunca la contraseña) |
 | `user(id)` | Token | Un usuario |
 | `createUser(input: { email, password, role? })` | ADMIN | Crea un usuario con cualquier rol |
 | `updateUser(id, input: { email?, password?, role? })` | ADMIN | Modifica un usuario. No puede cambiar su propio rol |
@@ -182,9 +182,9 @@ Acceso: **Público** = sin token · **Token** = cualquier usuario autenticado ·
 |---|---|
 | `categories`, `category(id)` | Token |
 | `createCategory`, `updateCategory(id)`, `deleteCategory(id)` | ADMIN |
-| `ingredients(search?)`, `ingredient(id)` | Token |
+| `ingredients(search?, limit?, offset?)`, `ingredient(id)` | Token |
 | `createIngredient`, `updateIngredient(id)`, `deleteIngredient(id)` | ADMIN |
-| `recipes(categoryId?, search?, maxPrepTime?, maxCalories?, minProtein?)`, `recipe(id)` | Token |
+| `recipes(categoryId?, search?, maxPrepTime?, maxCalories?, minProtein?, limit?, offset?)`, `recipe(id)` | Token |
 | `createRecipe`, `updateRecipe(id)`, `deleteRecipe(id)` | ADMIN |
 
 Reglas del catálogo (las mismas de la versión REST):
@@ -345,7 +345,9 @@ El archivo se validó contra el esquema generado (0 errores).
 node scripts/smoke.mjs http://localhost:3000/graphql
 ```
 
-> Las pruebas de integración con Supertest y la colección de Postman de la versión REST se eliminaron porque probaban rutas HTTP que ya no existen. Pendiente: pruebas e2e automatizadas contra `/graphql`.
+**Pruebas de integración** (`npm run test:e2e`, Vitest + Supertest): levantan la app completa contra una base `mealmap_test` (se crea sola; no toca la de desarrollo) y ejecutan 20 casos por `POST /graphql`: autenticación y errores, roles, CRUD de usuarios, catálogo, nevera, CRUD de planes con dueño/ADMIN, paginación y que el DataLoader haga una sola consulta SQL. Necesitan PostgreSQL arriba (`docker compose up -d`); GitHub Actions las corre en cada push con un servicio de Postgres.
+
+> La colección de Postman y las pruebas Supertest de la versión REST se eliminaron porque probaban rutas HTTP que ya no existen; las de integración se reescribieron para GraphQL.
 
 ## Despliegue
 
@@ -365,9 +367,8 @@ El pipeline de GitHub Actions (`.github/workflows/ci-cd.yml`) corre lint, build 
 
 - **Entidad principal y módulo 2:** MealMap no tiene "proyectos" ni "comentarios". Se tomó como entidad principal el **catálogo de recetas** (CRUD con permisos por rol), vinculado a categorías e ingredientes; y como segundo módulo la **nevera** y el **plan semanal**, que es el registro propio de cada usuario (CRUD con dueño; el ADMIN gestiona los de cualquiera). No hay reacciones.
 - **Un solo nivel de roles:** el enunciado habla de superadmin y usuario regular; se mapearon a `ADMIN` y `USER`.
-- **N+1 en `Recipe.ingredients`:** al pedir los ingredientes en un listado de muchas recetas, el servidor hace una consulta por receta. Se resolvería con DataLoader.
-- **Sin paginación** en los listados (igual que la versión REST).
-- **Pruebas e2e automatizadas** (Vitest + Supertest) pendientes; por ahora existe `scripts/smoke.mjs`.
+- **N+1 en `Recipe.ingredients`:** resuelto con DataLoader (una sola consulta para todas las recetas de un listado; hay una prueba que lo verifica).
+- **Paginación opcional:** `recipes`, `ingredients` y `users` aceptan `limit` (1 a 200) y `offset`; sin ellos devuelven todo, como la versión REST. Las demás listas (categorías, nevera, planes) son pequeñas y no se paginan.
 - **Dificultad con las versiones:** `@nestjs/graphql` 14 exige NestJS 12; con NestJS 11 había que usar la 13.
 - **Dificultad con los guards:** `AuthGuard('jwt')`, `RolesGuard` y `@CurrentUser()` leían el request con `switchToHttp()`, que en GraphQL no existe; se centralizó en `getRequest()` para soportar ambos contextos.
 

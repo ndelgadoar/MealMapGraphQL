@@ -25,10 +25,12 @@ import { ensureNameIsFree } from '../common/database/unique-name.js';
 import { Ingredient } from '../ingredients/entities/ingredient.entity.js';
 import { MealPlanEntry } from '../meal-plan/entities/meal-plan-entry.entity.js';
 import { CreateRecipeDto } from './dto/create-recipe.dto.js';
+import { toPage } from '../common/dto/pagination.args.js';
 import { ListRecipesQueryDto } from './dto/list-recipes-query.dto.js';
 import { RecipeIngredientLineDto } from './dto/recipe-ingredient-line.dto.js';
 import {
   RecipeDetailResponse,
+  RecipeLineResponse,
   RecipeSummaryResponse,
 } from './dto/recipe-response.dto.js';
 import { UpdateRecipeDto } from './dto/update-recipe.dto.js';
@@ -77,8 +79,31 @@ export class RecipesService {
       where,
       relations: { category: true },
       order: { name: 'ASC' },
+      ...toPage(query),
     });
     return recipes.map((recipe) => this.toSummary(recipe));
+  }
+
+  // Ingredientes de varias recetas con UNA sola consulta (lo usa el DataLoader).
+  // Devuelve una lista por cada id, en el mismo orden en que llegaron.
+  async findLinesForRecipes(recipeIds: readonly string[]): Promise<RecipeLineResponse[][]> {
+    const lines = await this.recipeIngredients.find({
+      where: { recipeId: In([...recipeIds]) },
+      relations: { ingredient: true },
+      order: { ingredient: { name: 'ASC' } },
+    });
+    const byRecipe = new Map<string, RecipeLineResponse[]>();
+    for (const line of lines) {
+      const list = byRecipe.get(line.recipeId) ?? [];
+      list.push({
+        ingredientId: line.ingredientId,
+        name: line.ingredient.name,
+        quantity: line.quantity,
+        unit: line.unit,
+      });
+      byRecipe.set(line.recipeId, list);
+    }
+    return recipeIds.map((id) => byRecipe.get(id) ?? []);
   }
 
   async findOne(id: string): Promise<RecipeDetailResponse> {

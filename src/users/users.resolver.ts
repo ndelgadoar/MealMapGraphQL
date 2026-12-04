@@ -1,3 +1,4 @@
+import { PaginationArgs } from '../common/dto/pagination.args.js';
 import { ParseUUIDPipe, UseGuards } from '@nestjs/common';
 import { Args, ID, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
@@ -27,8 +28,8 @@ export class UsersResolver {
   @Query(() => [UserResponseDto], {
     description: 'Lista de usuarios (cualquier usuario autenticado puede verla)',
   })
-  users() {
-    return this.usersService.findAll();
+  users(@Args() page: PaginationArgs) {
+    return this.usersService.findAll(page);
   }
 
   @Query(() => UserResponseDto, { description: 'Un usuario por id' })

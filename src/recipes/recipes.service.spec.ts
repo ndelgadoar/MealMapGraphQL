@@ -163,6 +163,33 @@ describe('RecipesService', () => {
     });
   });
 
+  describe('findLinesForRecipes (DataLoader)', () => {
+    it('trae los ingredientes de varias recetas con una sola consulta, en el orden pedido', async () => {
+      recipeIngredients.find.mockResolvedValue([
+        { recipeId: 'r2', ingredientId: 'i1', quantity: 100, unit: Unit.GRAM, ingredient: { name: 'Arroz' } },
+        { recipeId: 'r1', ingredientId: 'i2', quantity: 2, unit: Unit.UNIT, ingredient: { name: 'Huevo' } },
+        { recipeId: 'r2', ingredientId: 'i3', quantity: 50, unit: Unit.GRAM, ingredient: { name: 'Pollo' } },
+      ]);
+
+      const result = await service.findLinesForRecipes(['r1', 'r2', 'r3']);
+
+      expect(recipeIngredients.find).toHaveBeenCalledTimes(1);
+      expect(result[0].map((l) => l.name)).toEqual(['Huevo']);
+      expect(result[1].map((l) => l.name)).toEqual(['Arroz', 'Pollo']);
+      expect(result[2]).toEqual([]);
+    });
+  });
+
+  describe('paginación', () => {
+    it('findAll pasa limit y offset como take y skip', async () => {
+      recipes.find.mockResolvedValue([]);
+      await service.findAll({ limit: 5, offset: 10 });
+      expect(recipes.find).toHaveBeenCalledWith(
+        expect.objectContaining({ take: 5, skip: 10 }),
+      );
+    });
+  });
+
   describe('findOne', () => {
     it('devuelve la receta con sus líneas de ingredientes', async () => {
       recipeIngredients.find.mockResolvedValue([

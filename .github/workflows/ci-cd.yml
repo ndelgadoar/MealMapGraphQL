@@ -1,6 +1,6 @@
 name: CI/CD
 
-# CI: en cada push y pull request se ejecutan lint, build y las pruebas unitarias.
+# CI: en cada push y pull request se ejecutan lint, build, las pruebas unitarias y las de integración (con PostgreSQL).
 # CD: solo si todo pasa y el push es a main, se despliega a Render.
 on:
   push:
@@ -21,6 +21,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    # Base de datos para las pruebas de integración (usan los valores por defecto de test/support/env.ts)
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mealmap
+          POSTGRES_PASSWORD: mealmap_dev
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mealmap"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
 
@@ -40,6 +56,9 @@ jobs:
 
       - name: Pruebas unitarias
         run: npm test
+
+      - name: Pruebas de integración (GraphQL + PostgreSQL)
+        run: npm run test:e2e
 
   deploy:
     name: Despliegue a Render

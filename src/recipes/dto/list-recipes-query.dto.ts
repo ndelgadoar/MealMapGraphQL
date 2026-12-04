@@ -9,10 +9,11 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { PaginationArgs } from '../../common/dto/pagination.args.js';
 
 // Filtros opcionales del listado de recetas; se combinan entre sí
 @ArgsType()
-export class ListRecipesQueryDto {
+export class ListRecipesQueryDto extends PaginationArgs {
   @Field(() => ID, { nullable: true })
   @IsOptional()
   @IsUUID()

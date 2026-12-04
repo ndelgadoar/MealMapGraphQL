@@ -302,6 +302,12 @@ type Query {
 
   """Ingredientes ordenados por nombre; search filtra por nombre"""
   ingredients(
+    """Cantidad máxima de resultados (1 a 200). Sin valor se devuelven todos"""
+    limit: Int
+
+    """Cuántos resultados saltar desde el inicio (por defecto 0)"""
+    offset: Int
+
     """Filtra por nombre (contiene, sin distinguir mayúsculas)"""
     search: String
   ): [Ingredient!]!
@@ -333,6 +339,9 @@ type Query {
   recipes(
     categoryId: ID
 
+    """Cantidad máxima de resultados (1 a 200). Sin valor se devuelven todos"""
+    limit: Int
+
     """Calorías máximas por porción"""
     maxCalories: Float
 
@@ -342,6 +351,9 @@ type Query {
     """Proteína mínima por porción (g)"""
     minProtein: Float
 
+    """Cuántos resultados saltar desde el inicio (por defecto 0)"""
+    offset: Int
+
     """Nombre contiene (sin distinguir mayúsculas)"""
     search: String
   ): [Recipe!]!
@@ -350,7 +362,13 @@ type Query {
   user(id: ID!): User!
 
   """Lista de usuarios (cualquier usuario autenticado puede verla)"""
-  users: [User!]!
+  users(
+    """Cantidad máxima de resultados (1 a 200). Sin valor se devuelven todos"""
+    limit: Int
+
+    """Cuántos resultados saltar desde el inicio (por defecto 0)"""
+    offset: Int
+  ): [User!]!
 }
 
 type Recipe {

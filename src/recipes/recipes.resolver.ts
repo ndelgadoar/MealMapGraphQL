@@ -1,6 +1,8 @@
 import { ParseUUIDPipe, UseGuards } from '@nestjs/common';
+import DataLoader from 'dataloader';
 import {
   Args,
+  Context,
   ID,
   Mutation,
   Parent,
@@ -25,7 +27,25 @@ import { RecipesService } from './recipes.service.js';
 @Resolver(() => RecipeSummaryResponse)
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class RecipesResolver {
+  // Un DataLoader por petición HTTP (la clave es el objeto `req` del contexto): agrupa en una
+  // sola consulta los ingredientes de todas las recetas que se piden en la misma operación.
+  private readonly loaders = new WeakMap<
+    object,
+    DataLoader<string, RecipeLineResponse[]>
+  >();
+
   constructor(private readonly recipesService: RecipesService) {}
+
+  private linesLoader(req: object) {
+    let loader = this.loaders.get(req);
+    if (!loader) {
+      loader = new DataLoader<string, RecipeLineResponse[]>((ids) =>
+        this.recipesService.findLinesForRecipes(ids),
+      );
+      this.loaders.set(req, loader);
+    }
+    return loader;
+  }
 
   @Query(() => [RecipeSummaryResponse], {
     description: 'Recetas ordenadas por nombre. Los filtros son opcionales y se combinan.',
@@ -40,11 +60,15 @@ export class RecipesResolver {
   }
 
   // Los ingredientes solo se consultan si el cliente los pide: en un listado que no los
-  // incluya no se hace ninguna consulta extra. Si ya vienen cargados (detalle) se reutilizan.
+  // incluya no se hace ninguna consulta extra. Si ya vienen cargados (detalle) se reutilizan;
+  // si no, se piden con el DataLoader (una consulta para todas las recetas del listado).
   @ResolveField(() => [RecipeLineResponse])
-  async ingredients(@Parent() recipe: RecipeSummaryResponse) {
+  ingredients(
+    @Parent() recipe: RecipeSummaryResponse,
+    @Context() context: { req: object },
+  ) {
     if (recipe.ingredients) return recipe.ingredients;
-    return (await this.recipesService.findOne(recipe.id)).ingredients;
+    return this.linesLoader(context.req).load(recipe.id);
   }
 
   @Mutation(() => RecipeSummaryResponse, {
