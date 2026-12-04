@@ -199,9 +199,9 @@ type Mutation {
   enableTwoFactor: TwoFactorSetup!
 
   """
-  Genera el plan semanal (7 días x 4 comidas) según mis metas de macros. Reemplaza el plan de la semana actual si ya existía.
+  Genera el plan semanal (7 días x 4 comidas) según las metas de macros. Reemplaza el de la semana actual si ya existía. Con userId (solo ADMIN) lo genera para otro usuario.
   """
-  generateMealPlan: WeeklyPlan!
+  generateMealPlan(userId: ID): WeeklyPlan!
 
   """
   Inicia sesión y devuelve el JWT. Si el usuario tiene 2FA, hay que enviar totpCode.
@@ -219,6 +219,9 @@ type Mutation {
   """Quita un ingrediente de mi nevera"""
   removeFromFridge(ingredientId: ID!): Boolean!
 
+  """Elimina un plan completo (solo su dueño o un ADMIN)"""
+  removeMealPlan(id: ID!): Boolean!
+
   """
   Carga categorías, ingredientes, recetas y el usuario admin. Es idempotente. Exige el header x-seed-key.
   """
@@ -231,6 +234,9 @@ type Mutation {
   Edita un ingrediente (solo ADMIN). Si cambian sus macros o gramsPerUnit se recalculan las recetas que lo usan.
   """
   updateIngredient(id: ID!, input: UpdateIngredientInput!): Ingredient!
+
+  """Cambia la receta de una comida de un plan (solo su dueño o un ADMIN)"""
+  updateMealPlanEntry(input: UpdateMealPlanEntryInput!): WeeklyPlan!
 
   """
   Actualiza mis metas diarias de macros (parcial). Las 4 son necesarias para generar el plan.
@@ -302,6 +308,14 @@ type Query {
 
   """El usuario autenticado"""
   me: User!
+
+  """Un plan por id (solo su dueño o un ADMIN)"""
+  mealPlan(id: ID!): WeeklyPlan!
+
+  """
+  Planes semanales, del más reciente al más antiguo. El USER ve los suyos; el ADMIN ve los de todos (o los de userId).
+  """
+  mealPlans(userId: ID): [WeeklyPlan!]!
 
   """Ingredientes de mi nevera, ordenados por nombre"""
   myFridge: [FridgeItem!]!
@@ -510,6 +524,18 @@ input UpdateMacrosInput {
   dailyProtein: Int
 }
 
+input UpdateMealPlanEntryInput {
+  """1 = lunes ... 7 = domingo"""
+  dayOfWeek: Int!
+
+  """Plan que se modifica"""
+  mealPlanId: ID!
+  mealType: MealType!
+
+  """Receta nueva para esa comida"""
+  recipeId: ID!
+}
+
 input UpdateRecipeInput {
   categoryId: ID
   description: String
@@ -554,6 +580,9 @@ input Verify2faInput {
 type WeeklyPlan {
   days: [PlanDay!]!
   id: ID!
+
+  """Dueño del plan"""
+  userId: ID!
 
   """Lunes de la semana (YYYY-MM-DD)"""
   weekStartDate: String!

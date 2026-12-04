@@ -16,6 +16,7 @@ La lógica de negocio no cambió: los servicios (macros calculados por el servid
 - [API GraphQL](#api-graphql)
 - [Autenticación y roles](#autenticación-y-roles)
 - [Manejo de errores](#manejo-de-errores)
+- [Documentos de entrada](#documentos-de-entrada-inputs)
 - [Validaciones](#validaciones)
 - [Fragments](#fragments)
 - [Cómo revisar las funcionalidades](#cómo-revisar-las-funcionalidades)
@@ -44,7 +45,7 @@ La lógica de negocio no cambió: los servicios (macros calculados por el servid
 | `GET/POST/PATCH/DELETE /ingredients` | `ingredients`, `ingredient`, `createIngredient`, `updateIngredient`, `deleteIngredient` |
 | `GET/POST/PATCH/DELETE /recipes` | `recipes`, `recipe`, `createRecipe`, `updateRecipe`, `deleteRecipe` |
 | `GET/POST/DELETE /fridge`, `GET /fridge/suggestions` | `myFridge`, `addToFridge`, `removeFromFridge`, `fridgeSuggestions` |
-| `POST /meal-plan/generate`, `GET /meal-plan`, `GET /meal-plan/shopping-list` | `generateMealPlan`, `myMealPlan`, `myShoppingList` |
+| `POST /meal-plan/generate`, `GET /meal-plan`, `GET /meal-plan/shopping-list` | `generateMealPlan`, `myMealPlan`, `myShoppingList` (y nuevos: `mealPlans`, `mealPlan`, `updateMealPlanEntry`, `removeMealPlan`) |
 | `POST /seed` | `mutation seed` (con el header `x-seed-key`) |
 | Swagger en `/api` | Apollo Sandbox en `/graphql` + el esquema en [`schema.gql`](schema.gql) |
 
@@ -202,14 +203,18 @@ Reglas del catálogo (las mismas de la versión REST):
 | `removeFromFridge(ingredientId)` | Quita un ingrediente |
 | `fridgeSuggestions(maxMissing: 0..5)` | Recetas que puedo preparar; con `maxMissing = N` también las que tienen hasta N faltantes, con `missingIngredients` y `canPrepare` |
 
-### Plan semanal — Módulo 2 (solo rol USER)
+### Plan semanal — Módulo 2 (CRUD con dueño; el ADMIN gestiona los de cualquiera)
 
-| Operación | Descripción |
-|---|---|
-| `updateMyMacros` | Configurar las 4 metas (necesarias para generar el plan) |
-| `generateMealPlan` | Genera el plan de 7 días × 4 comidas; reemplaza el de la semana actual |
-| `myMealPlan` | Plan de la semana: cada día con sus comidas y los totales de macros |
-| `myShoppingList` | Lista de compras con cantidades exactas y un `label` listo para mostrar |
+| Operación | Acceso | Descripción |
+|---|---|---|
+| `updateMyMacros` | Token | Configurar las 4 metas (necesarias para generar el plan) |
+| `generateMealPlan(userId?)` | Token | Genera el plan de 7 días × 4 comidas; reemplaza el de la semana actual. `userId` (otro usuario) solo para ADMIN |
+| `mealPlans(userId?)` | Token | Lista de planes, del más reciente al más antiguo. El USER ve los suyos; el ADMIN ve todos o los de `userId` |
+| `mealPlan(id)` | Dueño o ADMIN | Un plan con sus días, comidas y totales de macros (`FORBIDDEN` si es de otro usuario) |
+| `updateMealPlanEntry(input)` | Dueño o ADMIN | Cambia la receta de una comida: `{ mealPlanId, dayOfWeek, mealType, recipeId }` |
+| `removeMealPlan(id)` | Dueño o ADMIN | Elimina el plan completo |
+| `myMealPlan` | USER | Plan de la semana actual |
+| `myShoppingList` | USER | Lista de compras con cantidades exactas y un `label` listo para mostrar |
 
 ### Seed
 
@@ -255,7 +260,7 @@ Todos los errores salen en el formato estándar de GraphQL, con un `code` establ
 | `FORBIDDEN` | 403 | El rol no puede ejecutar la operación |
 | `NOT_FOUND` | 404 | El recurso no existe |
 | `CONFLICT` | 409 | Nombre/email repetido, o borrado de algo que está en uso |
-| `GRAPHQL_VALIDATION_FAILED` | 400 | La consulta no cumple el esquema (campo inexistente, tipo incorrecto) |
+| `GRAPHQL_VALIDATION_FAILED` | 400 | La consulta no cumple el esquema (campo inexistente, tipo incorrecto) o supera la profundidad máxima (8 niveles) |
 | `INTERNAL_SERVER_ERROR` | 500 | Error inesperado |
 
 Cuando falla la validación de los datos de entrada, `validationErrors` lista cada problema:
@@ -268,12 +273,47 @@ Cuando falla la validación de los datos de entrada, `validationErrors` lista ca
 
 El formato lo arma `src/common/graphql/graphql-error.ts` (con pruebas unitarias).
 
+## Documentos de entrada (inputs)
+
+Cada mutation recibe un documento `input` (o argumentos simples). Estos son los tipos, con sus reglas (las mismas descripciones están en [`schema.gql`](schema.gql)):
+
+| Input | Campos | Reglas |
+|---|---|---|
+| `RegisterInput` | `email!`, `password!` | email válido; contraseña de 8 a 72 caracteres |
+| `LoginInput` | `email!`, `password!`, `totpCode` | `totpCode` de 6 dígitos solo si el usuario tiene 2FA |
+| `Verify2faInput` | `code!` | 6 dígitos |
+| `CreateUserInput` | `email!`, `password!`, `role` (`USER` por defecto) | solo ADMIN |
+| `UpdateUserInput` | `email`, `password`, `role` | todos opcionales; solo ADMIN |
+| `UpdateMacrosInput` | `dailyCalories`, `dailyProtein`, `dailyCarbs`, `dailyFat` | calorías 500–10000, proteína 0–1000, carbohidratos 0–1500, grasas 0–500 |
+| `CreateCategoryInput` / `UpdateCategoryInput` | `name` | 2–60 caracteres, único |
+| `CreateIngredientInput` / `UpdateIngredientInput` | `name`, `caloriesPer100g`, `proteinPer100g`, `carbsPer100g`, `fatPer100g`, `gramsPerUnit?` | nombre 2–80, macros 0–900 con máx. 2 decimales |
+| `CreateRecipeInput` / `UpdateRecipeInput` | `name`, `description?`, `categoryId`, `prepTimeMinutes`, `servingSize`, `ingredients: [RecipeIngredientInput!]` | nombre 2–120, tiempo 1–600, porciones 1–50, mínimo un ingrediente sin repetir |
+| `RecipeIngredientInput` | `ingredientId!`, `quantity!`, `unit!` (`GRAM`, `ML`, `UNIT`...) | cantidad máx. 2 decimales |
+| `UpdateMealPlanEntryInput` | `mealPlanId!`, `dayOfWeek!` (1–7), `mealType!`, `recipeId!` | UUID válidos; la comida debe existir en el plan |
+
+Ejemplo de petición y respuesta (`updateMealPlanEntry`):
+
+```graphql
+mutation {
+  updateMealPlanEntry(input: {
+    mealPlanId: "…uuid del plan…", dayOfWeek: 2, mealType: LUNCH, recipeId: "…uuid de la receta…"
+  }) { id userId weekStartDate days { dayOfWeek meals { mealType recipe { name calories } } } }
+}
+```
+
+```json
+{ "data": { "updateMealPlanEntry": { "id": "…", "userId": "…", "weekStartDate": "2026-11-30",
+    "days": [ { "dayOfWeek": 1, "meals": [ { "mealType": "BREAKFAST", "recipe": { "name": "Avena con frutas", "calories": 410 } } ] } ] } } }
+```
+
 ## Validaciones
 
 - **Tipos:** el esquema GraphQL rechaza campos inexistentes, tipos incorrectos y obligatorios faltantes antes de llegar al código.
 - **Reglas de negocio:** `ValidationPipe` global con `class-validator` sobre cada `input` (largos, rangos, UUID, enums, máximo 2 decimales, líneas de receta sin ingredientes repetidos...).
 - **`null` en actualizaciones parciales:** `campo: null` en un campo obligatorio se rechaza con `BAD_USER_INPUT` (solo `description` y `gramsPerUnit` admiten `null`).
 - **IDs:** `ParseUUIDPipe` en todos los argumentos `id`.
+- **Profundidad máxima:** una regla de validación (`src/common/graphql/depth-limit.ts`) rechaza operaciones de más de 8 niveles antes de ejecutarlas; cuenta los fragments y no afecta a la introspección.
+- **Propiedad de los datos:** un plan solo lo ve y modifica su dueño; el ADMIN puede con los de cualquiera (`FORBIDDEN` para otro usuario).
 
 ## Fragments
 
@@ -285,7 +325,7 @@ El formato lo arma `src/common/graphql/graphql-error.ts` (con pruebas unitarias)
 
 ## Cómo revisar las funcionalidades
 
-El archivo [`docs/consultas.graphql`](docs/consultas.graphql) contiene **36 operaciones con nombre y 7 fragments** que cubren todo lo anterior, ordenadas en el flujo 0 Seed → 1 Auth → 2 Usuarios → 3 Catálogo → 4 Nevera → 5 Plan. Instrucciones dentro del propio archivo:
+El archivo [`docs/consultas.graphql`](docs/consultas.graphql) contiene **41 operaciones con nombre y 7 fragments** que cubren todo lo anterior, ordenadas en el flujo 0 Seed → 1 Auth → 2 Usuarios → 3 Catálogo → 4 Nevera → 5 Plan. Instrucciones dentro del propio archivo:
 
 1. `npm run start:dev` y abrir `http://localhost:3000/graphql`.
 2. Pegar el archivo completo en el panel de operaciones del Sandbox y elegir la operación a ejecutar.
@@ -297,7 +337,7 @@ El archivo se validó contra el esquema generado (0 errores).
 
 ## Pruebas
 
-`npm test` ejecuta las pruebas unitarias con Vitest (mocks, sin base de datos): servicios de auth, 2FA, usuarios (incluida la gestión por el ADMIN), categorías, ingredientes, recetas, nevera y plan; `RolesGuard` con contexto HTTP y GraphQL; el formato de errores; y la lógica pura (macros, sugerencias, generador del plan, lista de compras).
+`npm test` ejecuta las pruebas unitarias con Vitest (mocks, sin base de datos): servicios de auth, 2FA, usuarios (incluida la gestión por el ADMIN), categorías, ingredientes, recetas, nevera y planes (incluido el CRUD con dueño/ADMIN); la regla de profundidad; `RolesGuard` con contexto HTTP y GraphQL; el formato de errores; y la lógica pura (macros, sugerencias, generador del plan, lista de compras).
 
 **Recorrido de humo contra la API real** (`scripts/smoke.mjs`, ~50 comprobaciones: seed, auth, roles, CRUD, recálculo de macros, nevera, plan, 2FA, logout y los códigos de error). Con la API y PostgreSQL arriba:
 
@@ -323,12 +363,11 @@ El pipeline de GitHub Actions (`.github/workflows/ci-cd.yml`) corre lint, build 
 
 ## Alcance, pendientes y dificultades
 
-- **Entidad principal y módulo 2:** MealMap no tiene "proyectos" ni "comentarios". Se tomó como entidad principal el **catálogo de recetas** (CRUD con permisos por rol), vinculado a categorías e ingredientes; y como segundo módulo la **nevera** y el **plan semanal**. No hay reacciones.
+- **Entidad principal y módulo 2:** MealMap no tiene "proyectos" ni "comentarios". Se tomó como entidad principal el **catálogo de recetas** (CRUD con permisos por rol), vinculado a categorías e ingredientes; y como segundo módulo la **nevera** y el **plan semanal**, que es el registro propio de cada usuario (CRUD con dueño; el ADMIN gestiona los de cualquiera). No hay reacciones.
 - **Un solo nivel de roles:** el enunciado habla de superadmin y usuario regular; se mapearon a `ADMIN` y `USER`.
 - **N+1 en `Recipe.ingredients`:** al pedir los ingredientes en un listado de muchas recetas, el servidor hace una consulta por receta. Se resolvería con DataLoader.
 - **Sin paginación** en los listados (igual que la versión REST).
 - **Pruebas e2e automatizadas** (Vitest + Supertest) pendientes; por ahora existe `scripts/smoke.mjs`.
-- **Despliegue en la nube:** la configuración está lista, pero hay que ejecutarlo (ver [Despliegue](#despliegue)).
 - **Dificultad con las versiones:** `@nestjs/graphql` 14 exige NestJS 12; con NestJS 11 había que usar la 13.
 - **Dificultad con los guards:** `AuthGuard('jwt')`, `RolesGuard` y `@CurrentUser()` leían el request con `switchToHttp()`, que en GraphQL no existe; se centralizó en `getRequest()` para soportar ambos contextos.
 

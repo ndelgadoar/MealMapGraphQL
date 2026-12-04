@@ -1,10 +1,16 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { RecipeIngredient } from '../recipes/entities/recipe-ingredient.entity.js';
 import { Recipe } from '../recipes/entities/recipe.entity.js';
 import { Unit } from '../recipes/enums/unit.enum.js';
+import type { AuthenticatedUser } from '../auth/interfaces/jwt-payload.interface.js';
 import { User } from '../users/entities/user.entity.js';
+import { Role } from '../users/enums/role.enum.js';
 import { UsersService } from '../users/users.service.js';
 import { MealPlanEntry } from './entities/meal-plan-entry.entity.js';
 import { MealPlan } from './entities/meal-plan.entity.js';
@@ -25,10 +31,12 @@ describe('MealPlanService', () => {
   };
   const plans = {
     findOneBy: vi.fn(),
+    find: vi.fn(),
+    delete: vi.fn(),
     manager: { transaction: vi.fn() },
   };
-  const entries = { find: vi.fn() };
-  const recipes = { find: vi.fn() };
+  const entries = { find: vi.fn(), findOneBy: vi.fn(), update: vi.fn() };
+  const recipes = { find: vi.fn(), findOneBy: vi.fn() };
   const recipeIngredients = { find: vi.fn() };
   const usersService = { findById: vi.fn() };
 
@@ -226,6 +234,119 @@ describe('MealPlanService', () => {
 
       expect(plan.days[1].meals).toEqual([]);
       expect(plan.days[1].totals).toEqual({ calories: 0, protein: 0, carbs: 0, fat: 0 });
+    });
+  });
+
+  describe('planes por id (dueño o ADMIN)', () => {
+    const owner = { id: 'user-1', role: Role.USER } as AuthenticatedUser;
+    const stranger = { id: 'user-2', role: Role.USER } as AuthenticatedUser;
+    const admin = { id: 'admin-1', role: Role.ADMIN } as AuthenticatedUser;
+    const plan = { id: 'plan-1', userId: 'user-1', weekStartDate: WEEK_START };
+
+    beforeEach(() => {
+      plans.findOneBy.mockResolvedValue(plan);
+      entries.find.mockResolvedValue([]);
+    });
+
+    it('getById: el dueño y el ADMIN ven el plan; otro usuario no', async () => {
+      expect((await service.getById('plan-1', owner)).userId).toBe('user-1');
+      expect((await service.getById('plan-1', admin)).id).toBe('plan-1');
+      await expect(service.getById('plan-1', stranger)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('getById: NotFound si el plan no existe', async () => {
+      plans.findOneBy.mockResolvedValue(null);
+      await expect(service.getById('x', owner)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('list: el USER ve solo los suyos y no puede pedir los de otro', async () => {
+      plans.find.mockResolvedValue([plan]);
+      const result = await service.list(owner);
+      expect(result).toHaveLength(1);
+      expect(plans.find).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
+        order: { weekStartDate: 'DESC' },
+      });
+      await expect(service.list(owner, 'user-2')).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('list: el ADMIN ve todos o filtra por usuario', async () => {
+      plans.find.mockResolvedValue([]);
+      await service.list(admin);
+      expect(plans.find).toHaveBeenLastCalledWith({
+        where: {},
+        order: { weekStartDate: 'DESC' },
+      });
+      await service.list(admin, 'user-1');
+      expect(plans.find).toHaveBeenLastCalledWith({
+        where: { userId: 'user-1' },
+        order: { weekStartDate: 'DESC' },
+      });
+    });
+
+    describe('updateEntry', () => {
+      const input = {
+        mealPlanId: 'plan-1',
+        dayOfWeek: 2,
+        mealType: MealType.LUNCH,
+        recipeId: 'r-9',
+      };
+
+      it('cambia la receta de la comida', async () => {
+        recipes.findOneBy.mockResolvedValue({ id: 'r-9' });
+        entries.findOneBy.mockResolvedValue({ id: 'e-1' });
+
+        const result = await service.updateEntry(input, owner);
+
+        expect(entries.update).toHaveBeenCalledWith(
+          { id: 'e-1' },
+          { recipeId: 'r-9' },
+        );
+        expect(result.id).toBe('plan-1');
+      });
+
+      it('rechaza a un usuario ajeno sin modificar nada', async () => {
+        await expect(service.updateEntry(input, stranger)).rejects.toThrow(
+          ForbiddenException,
+        );
+        expect(entries.update).not.toHaveBeenCalled();
+      });
+
+      it('NotFound si la receta no existe', async () => {
+        recipes.findOneBy.mockResolvedValue(null);
+        await expect(service.updateEntry(input, owner)).rejects.toThrow(
+          NotFoundException,
+        );
+      });
+
+      it('NotFound si esa comida no está en el plan', async () => {
+        recipes.findOneBy.mockResolvedValue({ id: 'r-9' });
+        entries.findOneBy.mockResolvedValue(null);
+        await expect(service.updateEntry(input, admin)).rejects.toThrow(
+          NotFoundException,
+        );
+      });
+    });
+
+    describe('remove', () => {
+      it('el dueño y el ADMIN pueden borrarlo', async () => {
+        expect(await service.remove('plan-1', owner)).toBe(true);
+        expect(await service.remove('plan-1', admin)).toBe(true);
+        expect(plans.delete).toHaveBeenCalledWith({ id: 'plan-1' });
+      });
+
+      it('otro usuario no puede', async () => {
+        await expect(service.remove('plan-1', stranger)).rejects.toThrow(
+          ForbiddenException,
+        );
+        expect(plans.delete).not.toHaveBeenCalled();
+      });
     });
   });
 

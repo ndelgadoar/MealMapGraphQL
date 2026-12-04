@@ -67,6 +67,9 @@ export class WeeklyPlanResponse {
   @Field(() => ID)
   id: string;
 
+  @Field(() => ID, { description: 'Dueño del plan' })
+  userId: string;
+
   @Field(() => String, { description: 'Lunes de la semana (YYYY-MM-DD)' })
   weekStartDate: string;
 

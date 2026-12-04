@@ -117,6 +117,40 @@ r = await gql('{myMealPlan{weekStartDate} myShoppingList{items{name quantity uni
 check('myMealPlan + myShoppingList', r.data?.myShoppingList?.items?.length > 0, r);
 console.log('   ejemplo:', r.data?.myShoppingList?.items?.slice(0, 2).map((i) => i.label).join(' | '));
 
+// CRUD de planes con dueño / ADMIN
+const PLAN = 'id userId weekStartDate days{dayOfWeek meals{mealType recipe{id name}}}';
+r = await gql(`{mealPlans{${PLAN}}}`, {}, auth(user));
+const myPlan = r.data?.mealPlans?.[0];
+check('mealPlans (USER ve los suyos)', r.data?.mealPlans?.length === 1 && myPlan.userId === userId, r);
+r = await gql(`query($id:ID!){mealPlan(id:$id){${PLAN}}}`, { id: myPlan?.id }, auth(user));
+check('mealPlan(id) del dueño', r.data?.mealPlan?.id === myPlan?.id, r);
+r = await gql(`query($id:ID!){mealPlan(id:$id){id}}`, { id: myPlan?.id }, auth(admin));
+check('mealPlan(id) por ADMIN', r.data?.mealPlan?.id === myPlan?.id, r);
+const otherEmail = `otro${Date.now()}@example.com`;
+await gql('mutation($i:RegisterInput!){register(input:$i){id}}', { i: { email: otherEmail, password: 'Secreta123' } });
+const otherTok = (await gql('mutation($i:LoginInput!){login(input:$i){accessToken}}', { i: { email: otherEmail, password: 'Secreta123' } })).data?.login?.accessToken;
+r = await gql(`query($id:ID!){mealPlan(id:$id){id}}`, { id: myPlan?.id }, auth(otherTok));
+check('mealPlan(id) de otro usuario -> FORBIDDEN', code(r) === 'FORBIDDEN', r);
+r = await gql(`mutation($id:ID!){removeMealPlan(id:$id)}`, { id: myPlan?.id }, auth(otherTok));
+check('removeMealPlan de otro usuario -> FORBIDDEN', code(r) === 'FORBIDDEN', r);
+r = await gql(`{mealPlans{id}}`, {}, auth(admin));
+check('mealPlans (ADMIN ve todos)', r.data?.mealPlans?.length >= 1, r);
+const firstRecipe = myPlan?.days?.[0]?.meals?.[0]?.recipe?.id;
+const rid2 = (await gql('{recipes{id}}', {}, auth(admin))).data?.recipes?.find((x) => x.id !== firstRecipe)?.id;
+r = await gql(`mutation($i:UpdateMealPlanEntryInput!){updateMealPlanEntry(input:$i){${PLAN}}}`, { i: { mealPlanId: myPlan?.id, dayOfWeek: 1, mealType: myPlan?.days?.[0]?.meals?.[0]?.mealType, recipeId: rid2 } }, auth(user));
+check('updateMealPlanEntry cambia la receta', r.data?.updateMealPlanEntry?.days?.[0]?.meals?.[0]?.recipe?.id === rid2, r);
+r = await gql(`mutation($i:UpdateMealPlanEntryInput!){updateMealPlanEntry(input:$i){id}}`, { i: { mealPlanId: myPlan?.id, dayOfWeek: 9, mealType: 'LUNCH', recipeId: rid2 } }, auth(user));
+check('updateMealPlanEntry día inválido -> BAD_USER_INPUT', code(r) === 'BAD_USER_INPUT', r);
+r = await gql('mutation($u:ID!){generateMealPlan(userId:$u){id}}', { u: userId }, auth(otherTok));
+check('generateMealPlan para otro usuario siendo USER -> FORBIDDEN', code(r) === 'FORBIDDEN', r);
+r = await gql(`mutation($id:ID!){removeMealPlan(id:$id)}`, { id: myPlan?.id }, auth(admin));
+check('removeMealPlan por ADMIN', r.data?.removeMealPlan === true, r);
+r = await gql(`{mealPlans{id}}`, {}, auth(user));
+check('el plan ya no existe', r.data?.mealPlans?.length === 0, r);
+r = await gql('mutation{generateMealPlan{id}}', {}, auth(user));
+check('se puede volver a generar', !!r.data?.generateMealPlan?.id, r);
+
+
 // 2FA y logout
 r = await gql('mutation{enableTwoFactor{secret}}', {}, auth(user));
 check('enableTwoFactor', !!r.data?.enableTwoFactor?.secret, r);

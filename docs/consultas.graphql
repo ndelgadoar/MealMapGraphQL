@@ -394,6 +394,52 @@ query MyMealPlan {
   }
 }
 
+# Variables: { "id": "<id de un plan>" }
+query MealPlanById($id: ID!) {
+  mealPlan(id: $id) {
+    id
+    userId
+    weekStartDate
+    days {
+      ...PlanDayFields
+    }
+  }
+}
+
+# El USER ve sus planes; el ADMIN ve los de todos (o filtra con userId)
+query MealPlans {
+  mealPlans {
+    id
+    userId
+    weekStartDate
+  }
+}
+
+# Variables: { "input": { "mealPlanId": "<id del plan>", "dayOfWeek": 2, "mealType": "LUNCH", "recipeId": "<id de una receta>" } }
+mutation UpdateMealPlanEntry($input: UpdateMealPlanEntryInput!) {
+  updateMealPlanEntry(input: $input) {
+    id
+    days {
+      ...PlanDayFields
+    }
+  }
+}
+
+# Variables: { "id": "<id de un plan>" }
+mutation RemoveMealPlan($id: ID!) {
+  removeMealPlan(id: $id)
+}
+
+# Solo ADMIN: genera el plan de otro usuario
+# Variables: { "userId": "<id del usuario>" }
+mutation GenerateMealPlanForUser($userId: ID!) {
+  generateMealPlan(userId: $userId) {
+    id
+    userId
+    weekStartDate
+  }
+}
+
 query MyShoppingList {
   myShoppingList {
     weekStartDate

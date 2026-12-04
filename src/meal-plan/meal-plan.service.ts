@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -7,12 +8,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { RecipeIngredient } from '../recipes/entities/recipe-ingredient.entity.js';
 import { Recipe } from '../recipes/entities/recipe.entity.js';
+import type { AuthenticatedUser } from '../auth/interfaces/jwt-payload.interface.js';
+import { Role } from '../users/enums/role.enum.js';
 import { UsersService } from '../users/users.service.js';
 import {
   ShoppingListResponse,
   WeeklyPlanResponse,
 } from './dto/meal-plan-response.dto.js';
 import { MealPlanEntry } from './entities/meal-plan-entry.entity.js';
+import { UpdateMealPlanEntryDto } from './dto/update-meal-plan-entry.dto.js';
 import { MealPlan } from './entities/meal-plan.entity.js';
 import { MealType } from './enums/meal-type.enum.js';
 import { generateWeeklyPlan, MacroGoals } from './meal-plan-generator.js';
@@ -111,8 +115,74 @@ export class MealPlanService {
 
   // Plan de la semana actual, agrupado por día y con los totales de macros de cada día
   async getCurrentPlan(userId: string): Promise<WeeklyPlanResponse> {
-    const plan = await this.findCurrentPlan(userId);
+    return this.buildView(await this.findCurrentPlan(userId));
+  }
 
+  // Un plan por id: solo su dueño o un ADMIN
+  async getById(id: string, actor: AuthenticatedUser): Promise<WeeklyPlanResponse> {
+    return this.buildView(await this.findAccessible(id, actor));
+  }
+
+  // Lista de planes: el USER ve los suyos; el ADMIN ve los de todos o los de un usuario
+  async list(
+    actor: AuthenticatedUser,
+    userId?: string,
+  ): Promise<WeeklyPlanResponse[]> {
+    if (actor.role !== Role.ADMIN && userId && userId !== actor.id) {
+      throw new ForbiddenException('No puedes ver los planes de otro usuario');
+    }
+    const ownerId = actor.role === Role.ADMIN ? userId : actor.id;
+    const found = await this.plans.find({
+      where: ownerId ? { userId: ownerId } : {},
+      order: { weekStartDate: 'DESC' },
+    });
+    return Promise.all(found.map((plan) => this.buildView(plan)));
+  }
+
+  // Cambia la receta de una comida del plan (el día y el tipo de comida ya deben existir)
+  async updateEntry(
+    input: UpdateMealPlanEntryDto,
+    actor: AuthenticatedUser,
+  ): Promise<WeeklyPlanResponse> {
+    const plan = await this.findAccessible(input.mealPlanId, actor);
+
+    const recipe = await this.recipes.findOneBy({ id: input.recipeId });
+    if (!recipe) throw new NotFoundException('La receta no existe');
+
+    const entry = await this.entries.findOneBy({
+      mealPlanId: plan.id,
+      dayOfWeek: input.dayOfWeek,
+      mealType: input.mealType,
+    });
+    if (!entry) {
+      throw new NotFoundException('Esa comida no existe en el plan');
+    }
+
+    await this.entries.update({ id: entry.id }, { recipeId: recipe.id });
+    return this.buildView(plan);
+  }
+
+  // Elimina el plan completo (sus comidas se borran en cascada)
+  async remove(id: string, actor: AuthenticatedUser): Promise<boolean> {
+    const plan = await this.findAccessible(id, actor);
+    await this.plans.delete({ id: plan.id });
+    return true;
+  }
+
+  // Busca el plan y verifica que el actor sea su dueño o ADMIN
+  private async findAccessible(
+    id: string,
+    actor: AuthenticatedUser,
+  ): Promise<MealPlan> {
+    const plan = await this.plans.findOneBy({ id });
+    if (!plan) throw new NotFoundException('El plan no existe');
+    if (plan.userId !== actor.id && actor.role !== Role.ADMIN) {
+      throw new ForbiddenException('Este plan pertenece a otro usuario');
+    }
+    return plan;
+  }
+
+  private async buildView(plan: MealPlan): Promise<WeeklyPlanResponse> {
     const entries = await this.entries.find({
       where: { mealPlanId: plan.id },
       relations: { recipe: true },
@@ -153,7 +223,12 @@ export class MealPlanService {
       };
     });
 
-    return { id: plan.id, weekStartDate: plan.weekStartDate, days };
+    return {
+      id: plan.id,
+      userId: plan.userId,
+      weekStartDate: plan.weekStartDate,
+      days,
+    };
   }
 
   private async findCurrentPlan(userId: string): Promise<MealPlan> {
@@ -163,7 +238,7 @@ export class MealPlanService {
     });
     if (!plan) {
       throw new NotFoundException(
-        'No tienes un plan para esta semana. Genera uno con POST /meal-plan/generate',
+        'No tienes un plan para esta semana. Genera uno con la mutation generateMealPlan',
       );
     }
     return plan;
@@ -182,7 +257,7 @@ export class MealPlanService {
       dailyFat == null
     ) {
       throw new BadRequestException(
-        'Configura tus metas de calorías, proteína, carbohidratos y grasas con PATCH /users/me/macros antes de generar el plan',
+        'Configura tus metas de calorías, proteína, carbohidratos y grasas con la mutation updateMyMacros antes de generar el plan',
       );
     }
     return {

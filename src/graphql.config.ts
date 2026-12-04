@@ -1,5 +1,6 @@
 import type { ApolloDriverConfig } from '@nestjs/apollo';
 import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
+import { depthLimit } from './common/graphql/depth-limit.js';
 import { formatGraphQLError } from './common/graphql/graphql-error.js';
 
 // Configuración de GraphQL compartida por la app y las pruebas.
@@ -14,6 +15,8 @@ export function buildGraphQLOptions(): Omit<ApolloDriverConfig, 'driver'> {
     path: '/graphql',
     context: ({ req }: { req: unknown }) => ({ req }),
     formatError: formatGraphQLError,
+    // Rechaza consultas demasiado profundas antes de ejecutarlas
+    validationRules: [depthLimit()],
     introspection: true,
     includeStacktraceInErrorResponses: false,
     // Sandbox de Apollo embebido en /graphql (también en producción, para poder probar la API)
