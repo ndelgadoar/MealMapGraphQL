@@ -1,0 +1,433 @@
+# =====================================================================================
+# MealMap GraphQL - colección de consultas para revisar todas las funcionalidades
+#
+# Cómo usarla:
+#   1. Arranca la API (npm run start:dev) y abre http://localhost:3000/graphql (Apollo Sandbox).
+#   2. Pega TODO este archivo en el panel de operaciones: cada `query` / `mutation` tiene un
+#      nombre y el Sandbox deja elegir cuál ejecutar. Los `fragment` se comparten entre ellas.
+#   3. Después de ejecutar `Login...`, copia el accessToken en el panel Headers:
+#          Authorization: Bearer <accessToken>
+#      En "Variables" se pone el JSON indicado en el comentario "# Variables:" de cada operación.
+#
+# Orden sugerido: 0 Seed -> 1 Auth -> 2 Usuarios -> 3 Catálogo -> 4 Nevera -> 5 Plan semanal.
+# =====================================================================================
+
+
+# ------------------------------------ FRAGMENTS --------------------------------------
+# Se reutilizan en muchas operaciones para no repetir la lista de campos.
+
+fragment UserFields on User {
+  id
+  email
+  role
+  twoFAEnabled
+  createdAt
+}
+
+fragment CategoryFields on Category {
+  id
+  name
+}
+
+fragment IngredientFields on Ingredient {
+  id
+  name
+  caloriesPer100g
+  proteinPer100g
+  carbsPer100g
+  fatPer100g
+  gramsPerUnit
+}
+
+fragment MacroFields on Recipe {
+  calories
+  protein
+  carbs
+  fat
+}
+
+# Tarjeta de receta (para listados): sin ingredientes, así el servidor no los consulta
+fragment RecipeCard on Recipe {
+  id
+  name
+  prepTimeMinutes
+  servingSize
+  ...MacroFields
+  category {
+    ...CategoryFields
+  }
+}
+
+# Detalle de receta: la tarjeta + descripción + líneas de ingredientes
+fragment RecipeDetail on Recipe {
+  ...RecipeCard
+  description
+  ingredients {
+    ingredientId
+    name
+    quantity
+    unit
+  }
+}
+
+fragment PlanDayFields on PlanDay {
+  dayOfWeek
+  meals {
+    mealType
+    recipe {
+      id
+      name
+      prepTimeMinutes
+      calories
+      protein
+      carbs
+      fat
+    }
+  }
+  totals {
+    calories
+    protein
+    carbs
+    fat
+  }
+}
+
+
+# --------------------------------------- 0. SEED -------------------------------------
+# Header necesario:  x-seed-key: <SEED_KEY del .env>
+# Crea 5 categorías, 77 ingredientes, 81 recetas y el usuario administrador. Es idempotente.
+
+mutation Seed {
+  seed {
+    categories { created skipped }
+    ingredients { created skipped }
+    recipes { created skipped }
+    admin { created skipped }
+  }
+}
+
+
+# ------------------------------------- 1. AUTENTICACIÓN ------------------------------
+
+# Variables: { "input": { "email": "ana@example.com", "password": "Secreta123" } }
+mutation Register($input: RegisterInput!) {
+  register(input: $input) {
+    ...UserFields
+  }
+}
+
+# Variables: { "input": { "email": "ana@example.com", "password": "Secreta123" } }
+# Con 2FA activo agrega "totpCode": "123456"
+mutation Login($input: LoginInput!) {
+  login(input: $input) {
+    accessToken
+  }
+}
+
+# Requiere token
+query Me {
+  me {
+    ...UserFields
+  }
+}
+
+# 2FA paso 1: devuelve la clave y el QR (todavía no queda activo). Requiere token.
+mutation EnableTwoFactor {
+  enableTwoFactor {
+    secret
+    otpauthUrl
+    qrCode
+  }
+}
+
+# 2FA paso 2. Variables: { "input": { "code": "123456" } }
+mutation VerifyTwoFactor($input: Verify2faInput!) {
+  verifyTwoFactor(input: $input) {
+    message
+  }
+}
+
+# Invalida el token actual: usarlo otra vez responde UNAUTHENTICATED
+mutation Logout {
+  logout
+}
+
+
+# ------------------------------------- 2. USUARIOS -----------------------------------
+
+# Cualquier usuario autenticado puede ver la lista
+query Users {
+  users {
+    ...UserFields
+  }
+}
+
+# Variables: { "id": "<uuid>" }
+query UserById($id: ID!) {
+  user(id: $id) {
+    ...UserFields
+  }
+}
+
+# Solo ADMIN (superadmin).
+# Variables: { "input": { "email": "nuevo@example.com", "password": "Secreta123", "role": "USER" } }
+mutation CreateUser($input: CreateUserInput!) {
+  createUser(input: $input) {
+    ...UserFields
+  }
+}
+
+# Solo ADMIN. Parcial: email, password y/o role.
+# Variables: { "id": "<uuid>", "input": { "role": "ADMIN" } }
+mutation UpdateUser($id: ID!, $input: UpdateUserInput!) {
+  updateUser(id: $id, input: $input) {
+    ...UserFields
+  }
+}
+
+# Solo ADMIN. Variables: { "id": "<uuid>" }
+mutation DeleteUser($id: ID!) {
+  deleteUser(id: $id)
+}
+
+# Metas diarias de macros (parcial). Variables:
+# { "input": { "dailyCalories": 2000, "dailyProtein": 150, "dailyCarbs": 200, "dailyFat": 60 } }
+mutation UpdateMyMacros($input: UpdateMacrosInput!) {
+  updateMyMacros(input: $input) {
+    dailyCalories
+    dailyProtein
+    dailyCarbs
+    dailyFat
+  }
+}
+
+
+# ------------------------------- 3. CATÁLOGO: CATEGORÍAS -----------------------------
+
+query Categories {
+  categories {
+    ...CategoryFields
+  }
+}
+
+# Variables: { "id": "<uuid>" }
+query CategoryById($id: ID!) {
+  category(id: $id) {
+    ...CategoryFields
+  }
+}
+
+# Solo ADMIN. Variables: { "input": { "name": "Alto en fibra" } }
+mutation CreateCategory($input: CreateCategoryInput!) {
+  createCategory(input: $input) {
+    ...CategoryFields
+  }
+}
+
+# Solo ADMIN. Variables: { "id": "<uuid>", "input": { "name": "Con fibra" } }
+mutation UpdateCategory($id: ID!, $input: UpdateCategoryInput!) {
+  updateCategory(id: $id, input: $input) {
+    ...CategoryFields
+  }
+}
+
+# Solo ADMIN. CONFLICT si alguna receta la usa. Variables: { "id": "<uuid>" }
+mutation DeleteCategory($id: ID!) {
+  deleteCategory(id: $id)
+}
+
+
+# ------------------------------ 3. CATÁLOGO: INGREDIENTES ----------------------------
+
+# Variables: { "search": "pollo" }   (search es opcional)
+query Ingredients($search: String) {
+  ingredients(search: $search) {
+    ...IngredientFields
+  }
+}
+
+# Variables: { "id": "<uuid>" }
+query IngredientById($id: ID!) {
+  ingredient(id: $id) {
+    ...IngredientFields
+  }
+}
+
+# Solo ADMIN. Variables:
+# { "input": { "name": "Quinua", "caloriesPer100g": 368, "proteinPer100g": 14.1,
+#              "carbsPer100g": 64.2, "fatPer100g": 6.1, "gramsPerUnit": null } }
+mutation CreateIngredient($input: CreateIngredientInput!) {
+  createIngredient(input: $input) {
+    ...IngredientFields
+  }
+}
+
+# Solo ADMIN. Si cambian macros o gramsPerUnit se recalculan las recetas que lo usan.
+# Variables: { "id": "<uuid>", "input": { "caloriesPer100g": 370 } }
+mutation UpdateIngredient($id: ID!, $input: UpdateIngredientInput!) {
+  updateIngredient(id: $id, input: $input) {
+    ...IngredientFields
+  }
+}
+
+# Solo ADMIN. CONFLICT si alguna receta lo usa. Variables: { "id": "<uuid>" }
+mutation DeleteIngredient($id: ID!) {
+  deleteIngredient(id: $id)
+}
+
+
+# -------------------------------- 3. CATÁLOGO: RECETAS -------------------------------
+
+# Todos los filtros son opcionales y se combinan.
+# Variables: { "search": "pollo", "maxPrepTime": 30, "maxCalories": 600, "minProtein": 25 }
+query Recipes($categoryId: ID, $search: String, $maxPrepTime: Int, $maxCalories: Float, $minProtein: Float) {
+  recipes(
+    categoryId: $categoryId
+    search: $search
+    maxPrepTime: $maxPrepTime
+    maxCalories: $maxCalories
+    minProtein: $minProtein
+  ) {
+    ...RecipeCard
+  }
+}
+
+# Variables: { "id": "<uuid>" }
+query RecipeById($id: ID!) {
+  recipe(id: $id) {
+    ...RecipeDetail
+  }
+}
+
+# Solo ADMIN. Los macros por porción los calcula el servidor. Variables:
+# { "input": { "name": "Bowl de quinua", "description": "Quinua con pollo", "prepTimeMinutes": 25,
+#              "servingSize": 2, "categoryId": "<uuid>",
+#              "ingredients": [ { "ingredientId": "<uuid>", "quantity": 200, "unit": "GRAMS" } ] } }
+mutation CreateRecipe($input: CreateRecipeInput!) {
+  createRecipe(input: $input) {
+    ...RecipeDetail
+  }
+}
+
+# Solo ADMIN. Si se envía "ingredients" reemplaza todas las líneas y se recalculan los macros.
+# Variables: { "id": "<uuid>", "input": { "servingSize": 4 } }
+mutation UpdateRecipe($id: ID!, $input: UpdateRecipeInput!) {
+  updateRecipe(id: $id, input: $input) {
+    ...RecipeDetail
+  }
+}
+
+# Solo ADMIN. CONFLICT si está en algún plan semanal. Variables: { "id": "<uuid>" }
+mutation DeleteRecipe($id: ID!) {
+  deleteRecipe(id: $id)
+}
+
+
+# ------------------------- 4. NEVERA (solo rol USER, Módulo 1) -----------------------
+
+query MyFridge {
+  myFridge {
+    ingredientId
+    name
+  }
+}
+
+# Variables: { "ingredientId": "<uuid>" }
+mutation AddToFridge($ingredientId: ID!) {
+  addToFridge(ingredientId: $ingredientId) {
+    ingredientId
+    name
+  }
+}
+
+# Variables: { "ingredientId": "<uuid>" }
+mutation RemoveFromFridge($ingredientId: ID!) {
+  removeFromFridge(ingredientId: $ingredientId)
+}
+
+# Variables: { "maxMissing": 1 }   (0 = solo las que se pueden preparar completas; máx. 5)
+query FridgeSuggestions($maxMissing: Int) {
+  fridgeSuggestions(maxMissing: $maxMissing) {
+    canPrepare
+    matchedIngredients
+    totalIngredients
+    missingIngredients {
+      id
+      name
+    }
+    recipe {
+      id
+      name
+      prepTimeMinutes
+      calories
+      protein
+      carbs
+      fat
+      category {
+        ...CategoryFields
+      }
+    }
+  }
+}
+
+
+# ------------------- 5. PLAN SEMANAL (solo rol USER, Módulo 2) -----------------------
+# Antes hay que configurar las 4 metas con UpdateMyMacros.
+
+mutation GenerateMealPlan {
+  generateMealPlan {
+    id
+    weekStartDate
+    days {
+      ...PlanDayFields
+    }
+  }
+}
+
+query MyMealPlan {
+  myMealPlan {
+    id
+    weekStartDate
+    days {
+      ...PlanDayFields
+    }
+  }
+}
+
+query MyShoppingList {
+  myShoppingList {
+    weekStartDate
+    items {
+      ingredientId
+      name
+      quantity
+      unit
+      label
+    }
+  }
+}
+
+
+# ----------------------- 6. EJEMPLO: VARIAS CONSULTAS EN UNA SOLA PETICIÓN -----------
+# Ventaja de GraphQL frente a REST: una sola ida y vuelta trae datos de varios recursos
+# (en REST serían GET /recipes/:id + GET /categories + GET /fridge + GET /meal-plan).
+# Variables: { "id": "<uuid de una receta>" }
+
+query Dashboard($id: ID!) {
+  recipe(id: $id) {
+    ...RecipeDetail
+  }
+  categories {
+    ...CategoryFields
+  }
+  myFridge {
+    ingredientId
+    name
+  }
+  myMealPlan {
+    weekStartDate
+    days {
+      ...PlanDayFields
+    }
+  }
+}

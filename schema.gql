@@ -1,0 +1,560 @@
+# ------------------------------------------------------
+# THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
+# ------------------------------------------------------
+
+type Category {
+  id: ID!
+
+  """Nombre único (sin distinguir mayúsculas)"""
+  name: String!
+}
+
+input CreateCategoryInput {
+  """Entre 2 y 60 caracteres, único sin distinguir mayúsculas"""
+  name: String!
+}
+
+input CreateIngredientInput {
+  """Calorías por 100 g (0 a 900, máx. 2 decimales)"""
+  caloriesPer100g: Float!
+
+  """Carbohidratos por 100 g (0 a 900, máx. 2 decimales)"""
+  carbsPer100g: Float!
+
+  """Grasas por 100 g (0 a 900, máx. 2 decimales)"""
+  fatPer100g: Float!
+
+  """
+  Peso aproximado de una unidad en g. Necesario para usar el ingrediente en 'unidad' dentro de una receta
+  """
+  gramsPerUnit: Float
+
+  """Entre 2 y 80 caracteres, único sin distinguir mayúsculas"""
+  name: String!
+
+  """Proteína por 100 g (0 a 900, máx. 2 decimales)"""
+  proteinPer100g: Float!
+}
+
+input CreateRecipeInput {
+  categoryId: ID!
+  description: String
+
+  """Al menos un ingrediente; un mismo ingrediente no puede repetirse"""
+  ingredients: [RecipeIngredientInput!]!
+
+  """Entre 2 y 120 caracteres, único sin distinguir mayúsculas"""
+  name: String!
+
+  """Minutos de preparación (1 a 600)"""
+  prepTimeMinutes: Int!
+
+  """Porciones que rinde la receta completa (1 a 50)"""
+  servingSize: Int!
+}
+
+input CreateUserInput {
+  email: String!
+
+  """Entre 8 y 72 caracteres"""
+  password: String!
+  role: Role = USER
+}
+
+"""
+A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+"""
+scalar DateTime
+
+type FridgeItem {
+  ingredientId: ID!
+  name: String!
+}
+
+type FridgeSuggestion {
+  """true si están todos los ingredientes"""
+  canPrepare: Boolean!
+
+  """Ingredientes de la receta que están en la nevera"""
+  matchedIngredients: Int!
+
+  """Vacío si se puede preparar"""
+  missingIngredients: [MissingIngredient!]!
+  recipe: SuggestedRecipe!
+
+  """Ingredientes que usa la receta"""
+  totalIngredients: Int!
+}
+
+type Ingredient {
+  """Calorías por 100 g (kcal)"""
+  caloriesPer100g: Float!
+
+  """Carbohidratos por 100 g (g)"""
+  carbsPer100g: Float!
+
+  """Grasas por 100 g (g)"""
+  fatPer100g: Float!
+
+  """Peso aproximado de una unidad (g)"""
+  gramsPerUnit: Float
+  id: ID!
+  name: String!
+
+  """Proteína por 100 g (g)"""
+  proteinPer100g: Float!
+}
+
+input LoginInput {
+  email: String!
+  password: String!
+
+  """Código TOTP de 6 dígitos (solo si tiene 2FA activo)"""
+  totpCode: String
+}
+
+type LoginPayload {
+  """JWT para enviar como Authorization: Bearer <token>"""
+  accessToken: String!
+}
+
+type MacroGoals {
+  """Calorías por día (kcal)"""
+  dailyCalories: Int
+
+  """Carbohidratos por día (g)"""
+  dailyCarbs: Int
+
+  """Grasas por día (g)"""
+  dailyFat: Int
+
+  """Proteína por día (g)"""
+  dailyProtein: Int
+}
+
+type MacroTotals {
+  """kcal"""
+  calories: Float!
+
+  """g"""
+  carbs: Float!
+
+  """g"""
+  fat: Float!
+
+  """g"""
+  protein: Float!
+}
+
+"""Momento del día de una comida"""
+enum MealType {
+  BREAKFAST
+  DINNER
+  LUNCH
+  SNACK
+}
+
+type MessagePayload {
+  message: String!
+}
+
+type MissingIngredient {
+  id: ID!
+  name: String!
+}
+
+type Mutation {
+  """Agrega un ingrediente a mi nevera"""
+  addToFridge(ingredientId: ID!): FridgeItem!
+
+  """Crea una categoría (solo ADMIN)"""
+  createCategory(input: CreateCategoryInput!): Category!
+
+  """Crea un ingrediente (solo ADMIN)"""
+  createIngredient(input: CreateIngredientInput!): Ingredient!
+
+  """
+  Crea una receta (solo ADMIN). Los macros por porción los calcula el servidor.
+  """
+  createRecipe(input: CreateRecipeInput!): Recipe!
+
+  """Crea un usuario con cualquier rol (solo ADMIN)"""
+  createUser(input: CreateUserInput!): User!
+
+  """Elimina una categoría (solo ADMIN). CONFLICT si alguna receta la usa."""
+  deleteCategory(id: ID!): Boolean!
+
+  """Elimina un ingrediente (solo ADMIN). CONFLICT si alguna receta lo usa."""
+  deleteIngredient(id: ID!): Boolean!
+
+  """
+  Elimina una receta y sus líneas (solo ADMIN). CONFLICT si está en algún plan semanal.
+  """
+  deleteRecipe(id: ID!): Boolean!
+
+  """Elimina un usuario y sus datos (solo ADMIN)"""
+  deleteUser(id: ID!): Boolean!
+
+  """Paso 1 del 2FA: genera el secreto y el QR. Todavía no lo activa."""
+  enableTwoFactor: TwoFactorSetup!
+
+  """
+  Genera el plan semanal (7 días x 4 comidas) según mis metas de macros. Reemplaza el plan de la semana actual si ya existía.
+  """
+  generateMealPlan: WeeklyPlan!
+
+  """
+  Inicia sesión y devuelve el JWT. Si el usuario tiene 2FA, hay que enviar totpCode.
+  """
+  login(input: LoginInput!): LoginPayload!
+
+  """Cierra la sesión: invalida el token actual."""
+  logout: Boolean!
+
+  """
+  Registra un usuario nuevo con rol USER (público). Falla con CONFLICT si el email ya existe.
+  """
+  register(input: RegisterInput!): User!
+
+  """Quita un ingrediente de mi nevera"""
+  removeFromFridge(ingredientId: ID!): Boolean!
+
+  """
+  Carga categorías, ingredientes, recetas y el usuario admin. Es idempotente. Exige el header x-seed-key.
+  """
+  seed: SeedResult!
+
+  """Renombra una categoría (solo ADMIN)"""
+  updateCategory(id: ID!, input: UpdateCategoryInput!): Category!
+
+  """
+  Edita un ingrediente (solo ADMIN). Si cambian sus macros o gramsPerUnit se recalculan las recetas que lo usan.
+  """
+  updateIngredient(id: ID!, input: UpdateIngredientInput!): Ingredient!
+
+  """
+  Actualiza mis metas diarias de macros (parcial). Las 4 son necesarias para generar el plan.
+  """
+  updateMyMacros(input: UpdateMacrosInput!): MacroGoals!
+
+  """
+  Edita una receta (solo ADMIN). Si se envía ingredients, reemplaza todas las líneas.
+  """
+  updateRecipe(id: ID!, input: UpdateRecipeInput!): Recipe!
+
+  """
+  Modifica email, contraseña y/o rol de un usuario (solo ADMIN). El rol propio no se puede cambiar. El nuevo rol aplica desde el siguiente login del usuario.
+  """
+  updateUser(id: ID!, input: UpdateUserInput!): User!
+
+  """Paso 2 del 2FA: confirma con un código válido y activa el 2FA."""
+  verifyTwoFactor(input: Verify2faInput!): MessagePayload!
+}
+
+type PlanDay {
+  """1 = lunes ... 7 = domingo"""
+  dayOfWeek: Int!
+
+  """Desayuno, almuerzo, cena y snack, en ese orden"""
+  meals: [PlanMeal!]!
+
+  """Totales de macros del día"""
+  totals: MacroTotals!
+}
+
+type PlanMeal {
+  mealType: MealType!
+  recipe: PlanRecipe!
+}
+
+type PlanRecipe {
+  """Calorías por porción (kcal)"""
+  calories: Float!
+  carbs: Float!
+  fat: Float!
+  id: ID!
+  name: String!
+  prepTimeMinutes: Int!
+  protein: Float!
+}
+
+type Query {
+  """Categorías ordenadas por nombre"""
+  categories: [Category!]!
+  category(id: ID!): Category!
+
+  """
+  Recetas que puedo preparar con mi nevera. Con maxMissing = N también salen las que tienen hasta N ingredientes faltantes.
+  """
+  fridgeSuggestions(
+    """
+    Cuántos ingredientes pueden faltar (0 a 5). Con 0 solo salen las recetas que se pueden preparar completas
+    """
+    maxMissing: Int = 0
+  ): [FridgeSuggestion!]!
+  ingredient(id: ID!): Ingredient!
+
+  """Ingredientes ordenados por nombre; search filtra por nombre"""
+  ingredients(
+    """Filtra por nombre (contiene, sin distinguir mayúsculas)"""
+    search: String
+  ): [Ingredient!]!
+
+  """El usuario autenticado"""
+  me: User!
+
+  """Ingredientes de mi nevera, ordenados por nombre"""
+  myFridge: [FridgeItem!]!
+
+  """Mi plan de la semana actual"""
+  myMealPlan: WeeklyPlan!
+
+  """Lista de compras de la semana, con cantidades exactas"""
+  myShoppingList: ShoppingList!
+  recipe(id: ID!): Recipe!
+
+  """
+  Recetas ordenadas por nombre. Los filtros son opcionales y se combinan.
+  """
+  recipes(
+    categoryId: ID
+
+    """Calorías máximas por porción"""
+    maxCalories: Float
+
+    """Tiempo máximo de preparación (min)"""
+    maxPrepTime: Int
+
+    """Proteína mínima por porción (g)"""
+    minProtein: Float
+
+    """Nombre contiene (sin distinguir mayúsculas)"""
+    search: String
+  ): [Recipe!]!
+
+  """Un usuario por id"""
+  user(id: ID!): User!
+
+  """Lista de usuarios (cualquier usuario autenticado puede verla)"""
+  users: [User!]!
+}
+
+type Recipe {
+  """Calorías por porción (kcal), calculadas por el servidor"""
+  calories: Float!
+
+  """Carbohidratos por porción (g)"""
+  carbs: Float!
+  category: Category!
+  description: String
+
+  """Grasas por porción (g)"""
+  fat: Float!
+  id: ID!
+
+  """Ingredientes de la receta completa, ordenados por nombre"""
+  ingredients: [RecipeLine!]!
+  name: String!
+
+  """Tiempo de preparación en minutos"""
+  prepTimeMinutes: Int!
+
+  """Proteína por porción (g)"""
+  protein: Float!
+
+  """Porciones que rinde la receta completa"""
+  servingSize: Int!
+}
+
+input RecipeIngredientInput {
+  ingredientId: ID!
+
+  """Cantidad para la receta completa (máx. 2 decimales)"""
+  quantity: Float!
+  unit: Unit!
+}
+
+type RecipeLine {
+  ingredientId: ID!
+
+  """Nombre del ingrediente"""
+  name: String!
+
+  """Cantidad para la receta completa"""
+  quantity: Float!
+  unit: Unit!
+}
+
+input RegisterInput {
+  email: String!
+
+  """Entre 8 y 72 caracteres"""
+  password: String!
+}
+
+"""Rol del usuario"""
+enum Role {
+  ADMIN
+  USER
+}
+
+type SeedCount {
+  created: Int!
+  skipped: Int!
+}
+
+type SeedResult {
+  admin: SeedCount!
+  categories: SeedCount!
+  ingredients: SeedCount!
+  recipes: SeedCount!
+}
+
+type ShoppingItem {
+  ingredientId: ID!
+
+  """
+  Texto listo para mostrar, p. ej. "1,06 kg de pechuga de pollo"
+  """
+  label: String!
+  name: String!
+
+  """Cantidad entera, redondeada hacia arriba"""
+  quantity: Int!
+  unit: Unit!
+}
+
+type ShoppingList {
+  items: [ShoppingItem!]!
+  weekStartDate: String!
+}
+
+type SuggestedRecipe {
+  """Calorías por porción (kcal)"""
+  calories: Float!
+
+  """Carbohidratos por porción (g)"""
+  carbs: Float!
+  category: Category!
+
+  """Grasas por porción (g)"""
+  fat: Float!
+  id: ID!
+  name: String!
+  prepTimeMinutes: Int!
+
+  """Proteína por porción (g)"""
+  protein: Float!
+}
+
+type TwoFactorSetup {
+  otpauthUrl: String!
+
+  """Imagen PNG del QR en formato data URL"""
+  qrCode: String!
+
+  """Clave para escribir a mano en la app de autenticación"""
+  secret: String!
+}
+
+"""Unidad de medida de un ingrediente en una receta"""
+enum Unit {
+  """Gramos"""
+  GRAMS
+
+  """Mililitros (se calcula como gramos)"""
+  MILLILITERS
+
+  """Unidades (el ingrediente necesita gramsPerUnit)"""
+  UNIT
+}
+
+input UpdateCategoryInput {
+  """Entre 2 y 60 caracteres, único sin distinguir mayúsculas"""
+  name: String
+}
+
+input UpdateIngredientInput {
+  """Calorías por 100 g (0 a 900, máx. 2 decimales)"""
+  caloriesPer100g: Float
+
+  """Carbohidratos por 100 g (0 a 900, máx. 2 decimales)"""
+  carbsPer100g: Float
+
+  """Grasas por 100 g (0 a 900, máx. 2 decimales)"""
+  fatPer100g: Float
+
+  """
+  Peso aproximado de una unidad en g. Necesario para usar el ingrediente en 'unidad' dentro de una receta
+  """
+  gramsPerUnit: Float
+
+  """Entre 2 y 80 caracteres, único sin distinguir mayúsculas"""
+  name: String
+
+  """Proteína por 100 g (0 a 900, máx. 2 decimales)"""
+  proteinPer100g: Float
+}
+
+input UpdateMacrosInput {
+  """Calorías por día (500 a 10000)"""
+  dailyCalories: Int
+
+  """Carbohidratos por día en g (0 a 1500)"""
+  dailyCarbs: Int
+
+  """Grasas por día en g (0 a 500)"""
+  dailyFat: Int
+
+  """Proteína por día en g (0 a 1000)"""
+  dailyProtein: Int
+}
+
+input UpdateRecipeInput {
+  categoryId: ID
+  description: String
+
+  """Al menos un ingrediente; un mismo ingrediente no puede repetirse"""
+  ingredients: [RecipeIngredientInput!]
+
+  """Entre 2 y 120 caracteres, único sin distinguir mayúsculas"""
+  name: String
+
+  """Minutos de preparación (1 a 600)"""
+  prepTimeMinutes: Int
+
+  """Porciones que rinde la receta completa (1 a 50)"""
+  servingSize: Int
+}
+
+input UpdateUserInput {
+  email: String
+
+  """Entre 8 y 72 caracteres"""
+  password: String
+  role: Role
+}
+
+type User {
+  """Fecha de registro"""
+  createdAt: DateTime!
+  email: String!
+  id: ID!
+  role: Role!
+
+  """Si tiene activo el 2FA"""
+  twoFAEnabled: Boolean!
+}
+
+input Verify2faInput {
+  """Código de 6 dígitos de Google Authenticator"""
+  code: String!
+}
+
+type WeeklyPlan {
+  days: [PlanDay!]!
+  id: ID!
+
+  """Lunes de la semana (YYYY-MM-DD)"""
+  weekStartDate: String!
+}
